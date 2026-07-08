@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>英语助手</title>
+<style>
+:root{--bg:#1a1b1e;--card:#25262b;--text:#c1c2c5;--accent:#8b8cfc;--border:#373a40}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font-family:-apple-system,"Microsoft YaHei",sans-serif;padding:16px;overflow:hidden}
+h2{font-size:0.9rem;margin-bottom:8px;color:var(--accent)}
+.result{background:var(--card);border-radius:8px;padding:12px;font-size:0.85rem;line-height:1.7;max-height:300px;overflow-y:auto;white-space:pre-wrap;word-wrap:break-word}
+.loading{color:var(--accent);font-size:0.82rem;text-align:center;padding:20px}
+.controls{margin-top:10px;display:flex;gap:6px;justify-content:flex-end}
+.controls button{background:var(--accent);color:#fff;border:none;padding:4px 12px;border-radius:4px;cursor:pointer;font-size:0.78rem}
+@media(max-width:400px){.result{max-height:200px}}
+</style>
+</head>
+<body>
+<div id="content">
+  <h2 id="title">翻译中...</h2>
+  <div id="result" class="loading">正在请求 DeepSeek...</div>
+  <div class="controls">
+    <button onclick="window.close()">关闭</button>
+  </div>
+</div>
+<script>
+var mode = new URLSearchParams(location.search).get('mode') || 'explain';
+var text = new URLSearchParams(location.search).get('text') || '';
+document.getElementById('title').textContent = mode === 'chat' ? '口语练习' : '翻译解释';
+
+if(!text){
+  document.getElementById('result').textContent = mode === 'chat'
+    ? '请说英语，AI会语音回复'
+    : '请先选中英文文字再按快捷键';
+} else {
+  var endpoint = mode === 'chat' ? '/chat' : '/explain';
+  fetch('http://127.0.0.1:8892' + endpoint, {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({text: text})
+  })
+  .then(r=>r.json())
+  .then(d=>{document.getElementById('result').textContent = d.result;})
+  .catch(e=>{document.getElementById('result').textContent = '请求失败: ' + e.message;});
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<style>
+*{margin:0;padding:0}
+body{background:#0a0c14;overflow:hidden;user-select:none}
+.pet{position:fixed;bottom:20px;right:20px;width:72px;height:72px;cursor:pointer}
+.body{width:56px;height:56px;background:#8b8cfc;border-radius:50%;position:absolute;left:8px;top:10px;transition:transform .3s}
+.body.alert{transform:scale(1.15);background:#f59e0b}
+.body.sad{transform:scale(.9);background:#6b7280}
+.eye-l,.eye-r{position:absolute;width:10px;height:10px;background:#fff;border-radius:50%;top:22px;transition:all .2s}
+.eye-l{left:22px}.eye-r{left:36px}
+.pupil{width:5px;height:5px;background:#1a1b1e;border-radius:50%;margin:3px auto 0}
+.mouth{position:absolute;width:12px;height:6px;border-bottom:2px solid #fff;border-radius:0 0 6px 6px;top:34px;left:30px;transition:all .3s}
+.mouth.surprised{height:10px;width:10px;border-radius:50%;border:2px solid #fff;border-bottom:none;left:31px;top:32px}
+.tail{position:absolute;width:14px;height:6px;background:#8b8cfc;border-radius:3px;top:40px;left:2px;transform-origin:right center;animation:wag 2s ease-in-out infinite;transition:background .3s}
+@keyframes wag{0%,100%{transform:rotate(-10deg)}50%{transform:rotate(10deg)}}
+@keyframes blink{0%,90%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+.eye-l,.eye-r{animation:blink 3s infinite}
+.bubble{position:fixed;bottom:100px;right:20px;background:#1e1f2b;border:1px solid #373a40;border-radius:12px;padding:10px 14px;max-width:260px;color:#c1c2c5;font:13px/1.5 "Microsoft YaHei",sans-serif;display:none;box-shadow:0 4px 12px rgba(0,0,0,.3)}
+.bubble::after{content:'';position:absolute;bottom:-8px;right:24px;width:0;height:0;border-left:8px solid transparent;border-right:8px solid transparent;border-top:8px solid #373a40}
+.bubble.show{display:block;animation:fadeIn .3s}
+.bubble .label{font-size:10px;color:#8b8cfc;margin-bottom:2px}
+@keyframes fadeIn{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+.name{position:fixed;bottom:8px;right:28px;font:9px "Microsoft YaHei",sans-serif;color:#5e6370;text-align:center;width:60px}
+</style>
+</head>
+<body>
+<div class="pet" id="pet" title="左键翻译 右键关闭">
+  <div class="body" id="body"><div class="tail" id="tail"></div></div>
+  <div class="eye-l" id="eyeL"><div class="pupil"></div></div>
+  <div class="eye-r" id="eyeR"><div class="pupil"></div></div>
+  <div class="mouth" id="mouth"></div>
+</div>
+<div class="bubble" id="bubble"><div class="label" id="bubbleLabel">AI 助手</div><div id="bubbleText">...</div></div>
+<div class="name" id="petName">--</div>
+
+<script>
+// ── Species generator ──
+var SPECIES=["blob","cat","owl","penguin","ghost","duck","axolotl","capybara","dragon","robot","rabbit","mushroom","chonk"]
+var RARITY=["common","uncommon","rare","epic","legendary"]
+var RARITY_STARS={"common":"★","uncommon":"★★","rare":"★★★","epic":"★★★★","legendary":"★★★★★"}
+var COLORS={"blob":"#8b8cfc","cat":"#f59e0b","owl":"#c084fc","penguin":"#3b82f6","ghost":"#94a3b8","duck":"#fbbf24","axolotl":"#f472b6","capybara":"#a16207","dragon":"#ef4444","robot":"#6b7280","rabbit":"#fef08a","mushroom":"#ef4444","chonk":"#f97316"}
+
+// Deterministic pick based on stored seed
+var seed=localStorage.getItem('pet_seed')
+if(!seed){seed=Math.random().toString(36).slice(2);localStorage.setItem('pet_seed',seed)}
+var h=0;for(var i=0;i<seed.length;i++)h=(h*31+seed.charCodeAt(i))>>>0
+var species=SPECIES[h%SPECIES.length]
+var rarityIdx=Math.floor(((h%100)/100)*(RARITY.length*0.8))
+var stars=RARITY_STARS[RARITY[Math.min(rarityIdx,RARITY.length-1)]]
+
+// Apply species color
+var color=COLORS[species]
+document.getElementById('body').style.background=color
+document.getElementById('tail').style.background=color
+document.getElementById('petName').textContent=species+' '+stars
+
+// ── Animation ──
+var body=document.getElementById('body'),mouth=document.getElementById('mouth')
+var bubble=document.getElementById('bubble'),bubbleText=document.getElementById('bubbleText')
+
+function resetFace(){
+    body.className='body';mouth.className='mouth';bubble.className='bubble'
+}
+
+// ── Translation API ──
+async function translate(text){
+    body.className='body alert';mouth.className='mouth surprised'
+    bubbleText.textContent='...';bubble.className='bubble show'
+    try{
+        var resp=await fetch('http://127.0.0.1:8892/explain',{
+            method:'POST',
+            headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({text:text})
+        })
+        var data=await resp.json()
+        bubbleText.textContent=data.result||'翻译失败'
+        setTimeout(resetFace,8000)
+    }catch(e){
+        bubbleText.textContent='网络好像断了...'
+        body.className='body sad'
+        setTimeout(resetFace,4000)
+    }
+}
+
+// ── Clipboard polling: detect when user selects English text ──
+var lastText=''
+function checkClipboard(){
+    pywebview.api.checkClipboard().then(function(text){
+        if(text&&text!==lastText&&text.trim().length>2){
+            var hasEn=/[a-zA-Z]{3,}/.test(text)
+            if(hasEn){lastText=text;translate(text)}
+        }
+    }).catch(function(){})
+}
+setInterval(checkClipboard,2000)
+
+// ── Click to close ──
+document.getElementById('pet').addEventListener('contextmenu',function(e){
+    e.preventDefault();pywebview.api.closePet()
+})
+
+// Init
+window.addEventListener('load',function(){
+    bubbleText.textContent='Hi! 选中英文我会帮你翻译~';bubble.className='bubble show'
+    setTimeout(resetFace,4000)
+})
+</script>
+</body>
+</html>
